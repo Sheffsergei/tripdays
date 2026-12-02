@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Дни по странам</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+/* VOICE: спокойный рабочий инструмент, как пограничный журнал
+   IDEA: страница паспорта со штампами — год как сетка дней
+   PICTURE: сетка 12×31, дни окрашены по странам + крупный обратный отсчёт
+   COLOUR/TYPE: тема Telegram; Сербия синяя, Россия красная; системный шрифт
+   LAYOUT: одна колонка карточек, нижняя шторка для редактирования */
+:root{color-scheme:light dark;--bg0:#eef0f4;--card0:#fff;--ink0:#111a24;--mut0:#6b7785;--acc0:#2f7bd8;
+ --rs:#2f6fde;--ru:#d63a47;--ot:#8b96a5;--ok:#1f9d55;--warn:#d98200;--bad:#d63a47}
+@media (prefers-color-scheme:dark){:root{--bg0:#0f1720;--card0:#18222d;--ink0:#e8edf2;--mut0:#8d9aa8;--acc0:#5aa2f0}}
+:root[data-theme=light]{color-scheme:light;--bg0:#eef0f4;--card0:#fff;--ink0:#111a24;--mut0:#6b7785;--acc0:#2f7bd8}
+:root[data-theme=dark]{color-scheme:dark;--bg0:#0f1720;--card0:#18222d;--ink0:#e8edf2;--mut0:#8d9aa8;--acc0:#5aa2f0}
+:root{--bg:var(--tg-theme-secondary-bg-color,var(--bg0));--card:var(--tg-theme-section-bg-color,var(--tg-theme-bg-color,var(--card0)));
+ --ink:var(--tg-theme-text-color,var(--ink0));--mut:var(--tg-theme-hint-color,var(--mut0));
+ --acc:var(--tg-theme-button-color,var(--acc0));--acct:var(--tg-theme-button-text-color,#fff);
+ --line:rgba(128,140,155,.25)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Inter,sans-serif;overflow-x:clip;
+ padding:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
+.wrap{max-width:640px;margin:0 auto;display:grid;gap:12px}
+.card{background:var(--card);border-radius:16px;padding:16px}
+h1{font-size:24px;line-height:1.1;margin:4px 4px 0}
+h2{font-size:17px;margin:0 0 10px;display:flex;align-items:center;gap:8px}
+.sub{color:var(--mut);font-size:13px;margin:2px 4px 0}
+.dot{width:10px;height:10px;border-radius:50%;flex:none;display:inline-block}
+.big{font-size:clamp(30px,9vw,44px);font-weight:700;line-height:1.05;letter-spacing:-.01em;font-variant-numeric:tabular-nums}
+.mut{color:var(--mut);font-size:14px}
+.st-ok{color:var(--ok)}.st-warn{color:var(--warn)}.st-bad{color:var(--bad)}
+.meter{height:10px;border-radius:6px;background:var(--line);overflow:hidden;margin:10px 0 6px;position:relative}
+.meter i{display:block;height:100%;border-radius:6px}
+.meter b{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--ink);opacity:.6}
+.rows{display:grid;gap:4px;margin-top:10px;font-size:14px}
+.rows div{display:flex;justify-content:space-between;gap:12px;border-top:1px solid var(--line);padding-top:6px}
+.rows span:first-child{flex:1 1 45%}.rows span:last-child{flex:0 1 55%;font-variant-numeric:tabular-nums;text-align:right}
+.two{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr))}
+.yrhead{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+.yrhead b{font-size:17px}
+.grid{display:grid;grid-template-columns:30px repeat(31,minmax(0,1fr));gap:2px;align-items:center}
+.grid .m{font-size:11px;color:var(--mut)}
+.grid .c{aspect-ratio:1;border-radius:2px;background:var(--line)}
+.grid .c.x{background:none}.grid .c.p{opacity:.45}
+.grid .c.t{outline:2px solid var(--ink);outline-offset:-1px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:10px;font-size:13px;color:var(--mut)}
+.legend span{display:flex;align-items:center;gap:6px}
+.totals{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:8px;font-size:14px}
+button,.btn{font:inherit;font-size:16px;border:0;border-radius:12px;padding:0 16px;min-height:44px;cursor:pointer;background:var(--acc);color:var(--acct);font-weight:600}
+button.sec{background:var(--line);color:var(--ink)}
+button.ghost{background:none;color:var(--acc);padding:0 8px}
+button.danger{background:none;color:var(--bad)}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+input,select,textarea{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-height:44px;width:100%}
+textarea{min-height:120px;resize:vertical;font-size:14px;line-height:1.4}
+label{display:grid;gap:4px;font-size:13px;color:var(--mut)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:end}.row>*{flex:1 1 140px}
+.trip{display:flex;align-items:center;gap:12px;padding:10px 4px;border-top:1px solid var(--line);cursor:pointer;width:100%;background:none;color:var(--ink);border-radius:0;min-height:52px;text-align:left;font-weight:400}
+.trip:first-child{border-top:0}
+.trip .w{flex:1;display:grid}.trip .n{font-weight:600}.trip .d{font-size:13px;color:var(--mut);font-variant-numeric:tabular-nums}
+.trip .k{font-variant-numeric:tabular-nums;white-space:nowrap;font-size:15px}
+.tag{font-size:11px;padding:2px 6px;border-radius:6px;background:var(--line);color:var(--mut);margin-left:6px;font-weight:500}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chips button{background:var(--line);color:var(--ink);font-weight:500}
+.chips button[aria-pressed=true]{background:var(--acc);color:var(--acct)}
+.check{display:flex;align-items:center;gap:10px;font-size:15px;color:var(--ink)}
+.check input{width:22px;height:22px;min-height:0;flex:none}
+.shade{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:flex-end;justify-content:center;z-index:10}
+.shade.on{display:flex}
+.sheet{background:var(--card);width:100%;max-width:640px;border-radius:18px 18px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom));display:grid;gap:12px;max-height:92vh;overflow:auto}
+.err{color:var(--bad);font-size:14px;min-height:1em}
+.toast{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--card);border-radius:12px;padding:8px 8px 8px 16px;display:none;align-items:center;gap:8px;z-index:20;font-size:15px;max-width:92vw}
+.toast.on{display:flex}.toast button{background:none;color:var(--card);text-decoration:underline;min-height:36px}
+details summary{cursor:pointer;font-weight:600;min-height:32px;display:flex;align-items:center}
+.note{font-size:13px;color:var(--mut);line-height:1.5}
+.empty{color:var(--mut);font-size:15px;padding:8px 4px}
+.cmp{width:100%;border-collapse:collapse;font-size:14px;margin-top:10px;font-variant-numeric:tabular-nums}
+.cmp th{font-size:12px;color:var(--mut);font-weight:500;text-align:right;padding:0 0 4px 8px}
+.cmp th:first-child{text-align:left;padding-left:0}
+.cmp td{border-top:1px solid var(--line);padding:6px 0 6px 8px;text-align:right;vertical-align:top}
+.cmp td:first-child{text-align:left;padding-left:0}
+.cmp tr.chg td:last-child{font-weight:700}
+.verdict{display:grid;gap:6px;margin-top:10px;font-size:15px}
+.verdict div{padding:8px 10px;border-radius:10px;background:var(--line)}
+@media (prefers-reduced-motion:no-preference){.meter i{transition:width .5s ease}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div><h1>Дни по странам</h1><div class="sub" id="store">Загрузка…</div></div>
+  <div class="two">
+    <section class="card" id="rsCard"></section>
+    <section class="card" id="ruCard"></section>
+  </div>
+  <section class="card">
+    <div class="yrhead"><button class="ghost" id="yPrev" aria-label="Предыдущий год">‹</button><b id="yLbl"></b><button class="ghost" id="yNext" aria-label="Следующий год">›</button></div>
+    <div class="grid" id="grid"></div>
+    <div class="legend"><span><i class="dot" style="background:var(--rs)"></i>Сербия</span><span><i class="dot" style="background:var(--ru)"></i>Россия</span><span><i class="dot" style="background:var(--ot)"></i>Другие</span><span><i class="dot" style="background:var(--rs);opacity:.45"></i>план</span></div>
+    <div class="totals" id="totals"></div>
+  </section>
+  <section class="card" id="whatIf">
+    <h2>Запланировать поездку</h2>
+    <p class="note" style="margin:-4px 0 10px">Введите даты билетов: покажу, что изменится, если их взять. Ваши поездки не меняются, пока не нажмёте «Добавить в поездки».</p>
+    <div class="chips" id="wChips"><button type="button" data-c="Сербия" aria-pressed="true">Сербия</button><button type="button" data-c="Россия" aria-pressed="false">Россия</button><button type="button" data-c="" aria-pressed="false">Другая</button></div>
+    <label id="wOtherL" style="display:none;margin-top:8px">Страна<input id="wOther" placeholder="Италия" autocomplete="off"></label>
+    <div class="row" style="margin-top:8px"><label>С (включительно)<input type="date" id="wA"></label><label>По (включительно)<input type="date" id="wB"></label></div>
+    <label class="check" style="margin-top:8px"><input type="checkbox" id="wOpen"> Дата выезда пока неизвестна</label>
+    <div id="wOut" style="margin-top:6px"></div>
+  </section>
+  <section class="card">
+    <h2>Планировщик: въезд в Сербию</h2>
+    <div class="row"><label>Дата въезда<input type="date" id="plA"></label></div>
+    <div id="plOut" style="margin-top:10px"></div>
+  </section>
+  <section class="card">
+    <div class="yrhead"><h2 style="margin:0">Поездки</h2><button id="addBtn">+ Добавить</button></div>
+    <div id="list"></div>
+  </section>
+  <section class="card">
+    <details id="impBox"><summary>Импорт списком</summary>
+      <p class="note">По строке на поездку, например: <br>06.01.26 по 09.02.26 - Россия<br>01.01–31.01 = 31 день (без года и страны — возьмутся значения ниже)<br>07.12.26 по сей день - Сербия</p>
+      <textarea id="impTxt" placeholder="11.11.25 по 05.01.26 - Сербия"></textarea>
+      <div class="row" style="margin-top:8px"><label>Год, если не указан<input type="number" id="impY" inputmode="numeric"></label>
+        <label>Страна, если не указана<select id="impC"><option>Сербия</option><option>Россия</option></select></label></div>
+      <div class="row" style="margin-top:8px"><button id="impAdd">Добавить</button><button class="sec" id="impRep">Заменить все</button></div>
+      <div class="err" id="impMsg"></div>
+    </details>
+  </section>
+  <section class="card">
+    <details><summary>Экспорт / резервная копия</summary>
+      <textarea id="expTxt" readonly></textarea>
+      <div class="row" style="margin-top:8px"><button class="sec" id="expCopy">Скопировать</button></div>
+    </details>
+  </section>
+  <p class="note" style="margin:0 4px">Правила подсчёта. <b>Сербия</b> (Закон о порезу на доходак грађана, ст. 7): любая часть дня — полный день; резидент, если 183+ дней в любом 12-месячном окне, которое начинается или заканчивается в налоговом году. Резидентом делает и место жительства / центр жизненных интересов — приложение считает только дни. <b>Россия</b> (ст. 207 НК РФ): итог по календарному году, 183+ дня; дни въезда и выезда считаются днями в РФ. Дни переезда засчитываются обеим странам. Это расчёт, а не налоговая консультация.</p>
+</div>
+
+<div class="shade" id="shade"><form class="sheet" id="form" novalidate>
+  <h2 id="fTitle">Новая поездка</h2>
+  <div class="chips" id="fChips"><button type="button" data-c="Сербия">Сербия</button><button type="button" data-c="Россия">Россия</button><button type="button" data-c="">Другая</button></div>
+  <label id="fOtherL">Страна<input id="fOther" placeholder="Италия" autocomplete="off"></label>
+  <div class="row"><label>С (включительно)<input type="date" id="fA" required></label><label>По (включительно)<input type="date" id="fB"></label></div>
+  <label class="check"><input type="checkbox" id="fOpen"> Ещё там / дата выезда неизвестна</label>
+  <div class="err" id="fErr"></div>
+  <div class="row"><button type="submit">Сохранить</button><button type="button" class="sec" id="fCancel">Отмена</button></div>
+  <button type="button" class="danger" id="fDel">Удалить поездку</button>
+</form></div>
+<div class="toast" id="toast"><span id="toastT"></span><button id="toastU">Вернуть</button></div>
+
+<script>
+{
+const tg=window.Telegram&&window.Telegram.WebApp;
+const inTG=!!(tg&&tg.initData);
+const cloudOK=inTG&&!!tg.CloudStorage&&(!tg.isVersionAtLeast||tg.isVersionAtLeast('6.9'));
+if(inTG){try{tg.ready();tg.expand();}catch(e){}}
+const DAY=864e5,LIM=183,LS='tripdays.v1';
+const idx=(y,m,d)=>Math.round(Date.UTC(y,m-1,d)/DAY);
+const ymd=i=>{const t=new Date(i*DAY);return{y:t.getUTCFullYear(),m:t.getUTCMonth()+1,d:t.getUTCDate()}};
+const nw=new Date(),TODAY=idx(nw.getFullYear(),nw.getMonth()+1,nw.getDate());
+const p2=n=>String(n).padStart(2,'0');
+const fmt=i=>{const t=ymd(i);return p2(t.d)+'.'+p2(t.m)+'.'+t.y};
+const fmtS=i=>{const t=ymd(i);return p2(t.d)+'.'+p2(t.m)+'.'+String(t.y).slice(2)};
+const toISO=i=>{const t=ymd(i);return t.y+'-'+p2(t.m)+'-'+p2(t.d)};
+const fromISO=s=>{const a=s.split('-').map(Number);return a.length===3&&a[0]>1900?idx(a[0],a[1],a[2]):null};
+const addYear=i=>{const t=ymd(i);return idx(t.y+1,t.m,t.d)};
+const subYear=i=>{const t=ymd(i);return idx(t.y-1,t.m,t.d)};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const $=id=>document.getElementById(id);
+const plural=(n,a,b,c)=>{const m10=n%10,m100=n%100;return n+' '+(m10===1&&m100!==11?a:m10>=2&&m10<=4&&(m100<12||m100>14)?b:c)};
+const dn=n=>plural(n,'день','дня','дней');
+function code(name){const n=String(name).trim().toLowerCase();
+  if(/^(серб|srb|serb|србиј)/.test(n))return'RS';
+  if(/^(росс|рф|russ|rus$|ru$)/.test(n))return'RU';return'OT'}
+const COL={RS:'var(--rs)',RU:'var(--ru)',OT:'var(--ot)'};
+const norm=n=>{const c=code(n);return c==='RS'?'Сербия':c==='RU'?'Россия':n.trim().replace(/^./,x=>x.toUpperCase())};
+
+let trips=[],nid=1,year=ymd(TODAY).y,editId=null,undo=null;
+
+/* ---------- хранение ---------- */
+const pack=()=>JSON.stringify(trips.map(t=>[t.c,t.a,t.b]));
+function unpack(s){if(!s)return null;try{const a=JSON.parse(s);if(Array.isArray(a))return a.filter(r=>r&&+r[1]>0).map(r=>({id:nid++,c:String(r[0]),a:+r[1],b:r[2]==null?null:+r[2]}))}catch(e){}return null}
+function setStore(t){$('store').textContent=t}
+function save(){const s=pack();try{localStorage.setItem(LS,s)}catch(e){}
+  if(!cloudOK){setStore(inTG?'Хранится на этом устройстве (старая версия Telegram)':'Хранится в этом браузере');return}
+  const parts=s.match(/[\s\S]{1,3500}/g)||[''];let left=parts.length+1,bad=false;
+  const done=e=>{if(e)bad=true;if(--left===0)setStore(bad?'Не удалось сохранить в облако Telegram — копия есть на устройстве':'Сохранено в облаке Telegram')};
+  parts.forEach((p,i)=>tg.CloudStorage.setItem('d'+i,p,done));
+  tg.CloudStorage.setItem('dn',String(parts.length),done)}
+function load(cb){let local=null;try{local=localStorage.getItem(LS)}catch(e){}
+  if(!cloudOK){cb(local,false);return}
+  tg.CloudStorage.getItem('dn',(err,n)=>{n=parseInt(n,10)||0;if(err||!n){cb(local,true);return}
+    const keys=Array.from({length:n},(_,i)=>'d'+i);
+    tg.CloudStorage.getItems(keys,(e2,v)=>{if(e2||!v){cb(local,false);return}cb(keys.map(k=>v[k]||'').join(''),false)})})}
+
+/* ---------- расчёты ---------- */
+const endOf=t=>t.b!=null?t.b:(t.a<=TODAY?TODAY:t.a-1);
+function daySet(cc,excl){const s=new Set();for(const t of trips){if(t===excl||code(t.c)!==cc)continue;for(let d=t.a,e=endOf(t);d<=e;d++)s.add(d)}return s}
+function windows(set,keep){if(!set.size)return{best:{n:0},list:[]};
+  let lo=Infinity,hi=-Infinity;for(const d of set){if(d<lo)lo=d;if(d>hi)hi=d}
+  const base=lo-367,len=hi-base+2,pre=new Int32Array(len+1);
+  for(let i=0;i<len;i++)pre[i+1]=pre[i]+(set.has(base+i)?1:0);
+  const P=d=>pre[Math.min(Math.max(d-base+1,0),len)];
+  const list=[];let best={n:0};
+  for(let s=lo-366;s<=hi;s++){const e=addYear(s)-1,n=P(e)-P(s-1),w={s,e,n};if(keep)list.push(w);if(n>best.n)best=w}
+  return{best,list}}
+function safeDepart(A,excl){const other=daySet('RS',excl);
+  const f=D=>{const s=new Set(other);for(let d=A;d<=D;d++)s.add(d);return windows(s).best};
+const lowD=A<=TODAY?TODAY:A;
+  const f0=f(lowD);if(f0.n>=LIM)return{none:true,w:f0};
+  let lo=lowD,hi=A+366;while(lo<hi){const mid=Math.ceil((lo+hi)/2);if(f(mid).n<LIM)lo=mid;else hi=mid-1}
+  return{D:lo,next:f(lo+1)}}
+const level=n=>n>=LIM?'bad':n>=160?'warn':'ok';
+/* Россия: сколько дней ещё можно набрать в году y, если пребывание вне РФ в block=[a,b] (план в Сербии) */
+function ruOut(y,block){const RU=daySet('RU'),a=idx(y,1,1),z=idx(y,12,31),O=new Set();
+  for(const t of trips){if(code(t.c)==='RU')continue;for(let d=Math.max(t.a,a),e=Math.min(endOf(t),z);d<=e;d++)O.add(d)}
+  if(block)for(let d=Math.max(block[0],a),e=Math.min(block[1],z);d<=e;d++)O.add(d);
+  let n=0,fact=0;for(const d of RU)if(d>=a&&d<=z){if(block&&d>block[0]&&d<block[1]&&d>TODAY)continue;n++;if(d<=TODAY)fact++}
+  const start=Math.max(a,TODAY+1),need=Math.max(0,LIM-n);let pot=0,E=null,acc=0;
+  for(let d=start;d<=z;d++)if(!RU.has(d)&&!O.has(d))pot++;
+  if(need>0){for(let d=z;d>=start;d--){if(!RU.has(d)&&!O.has(d)){acc++;if(acc===need){E=d;break}}}}
+  return{y,n,fact,need,max:n+pot,spare:n+pot-LIM,E}}
+/* последний безопасный день в Сербии с учётом обоих ограничений */
+function safeAll(A,excl){const r=safeDepart(A,excl);if(r.none)return r;
+  const lowD=A<=TODAY?TODAY:A;
+  const years=[];for(let y=ymd(A).y;y<=ymd(r.D).y;y++)if(ruOut(y,null).spare>=0)years.push(y);
+  const okRU=D=>years.every(y=>y>ymd(D).y||ruOut(y,[A,D]).spare>=0);
+  let ru=Infinity;
+  if(!okRU(r.D)){if(!okRU(lowD))ru=null;else{let lo=lowD,hi=r.D;while(lo<hi){const m=Math.ceil((lo+hi)/2);if(okRU(m))lo=m;else hi=m-1}ru=lo}}
+  const D=ru==null?lowD:Math.min(r.D,ru);
+  return{D,rsD:r.D,ruD:ru,next:r.next,bind:ru!=null&&ru<r.D?'RU':'RS'}}
+function ruLine(o,bl){if(o.n>=LIM)return o.fact>=LIM?'резидент (дни набраны)':'резидент, если планы сбудутся';
+  if(o.spare<0)return'не набрать 183 — нерезидент';return'запас вне РФ: '+dn(o.spare)+(o.E&&!(bl&&o.E<=bl[1])?', вернуться не позже '+fmtS(o.E):'')}
+
+/* ---------- отрисовка ---------- */
+function meter(n){const pct=Math.min(100,n/200*100),c=level(n);
+  return`<div class="meter"><i style="width:${pct}%;background:var(--${c})"></i><b style="left:${LIM/200*100}%"></b></div>`}
+function renderRS(){const set=daySet('RS'),W=windows(set,true),el=$('rsCard');
+  let h=`<h2><i class="dot" style="background:var(--rs)"></i>Сербия</h2>`;
+  const open=trips.filter(t=>code(t.c)==='RS'&&t.b==null).sort((a,b)=>b.a-a.a)[0];
+  if(open){const r=safeAll(open.a,open);
+    if(r.none)h+=`<div class="big st-bad">183+ дней</div><div class="mut">Окно ${fmtS(r.w.s)}–${fmtS(r.w.e)} уже даёт ${dn(r.w.n)}: порог пройден.</div>`;
+    else{const left=r.D-TODAY;
+      h+=`<div class="mut">Последний день в Сербии</div><div class="big st-${left<14?'warn':'ok'}">${fmt(r.D)}</div>
+      <div class="mut">${open.a>TODAY?'Въезд '+fmtS(open.a)+' · пробыть можно '+dn(r.D-open.a+1):'Осталось '+dn(left)+' после сегодня'}.</div>
+      <div class="rows"><div><span>Чтобы не стать резидентом Сербии</span><span>до ${fmtS(r.rsD)}</span></div>
+      <div><span>Чтобы остаться резидентом РФ</span><span class="${r.ruD==null?'st-bad':''}">${r.ruD==null?'уже не успеть':r.ruD>r.rsD?'не ограничивает':'до '+fmtS(r.ruD)}</span></div></div>`}}
+  else{const b=W.best;
+    h+=`<div class="mut">Худшее 12-месячное окно</div><div class="big st-${level(b.n)}">${b.n} <span style="font-size:.5em;color:var(--mut)">/ ${LIM}</span></div>${meter(b.n)}
+    <div class="mut">${b.n?fmtS(b.s)+' – '+fmtS(b.e)+(b.n>=LIM?' · резидент по дням':' · до порога '+dn(LIM-b.n)):'Поездок в Сербию нет'}</div>`}
+  const years=[...new Set([...set].map(d=>ymd(d).y))].sort();
+  if(years.length){h+='<div class="rows">'+years.map(y=>{let m=0;for(const w of W.list){if(ymd(w.s).y===y||ymd(w.e).y===y)m=Math.max(m,w.n)}
+      let cal=0;for(const d of set)if(ymd(d).y===y)cal++;
+      return`<div><span>${y}: за год ${cal}, худшее окно</span><span class="st-${level(m)}">${m}${m>=LIM?' · резидент':''}</span></div>`}).join('')+'</div>'}
+  el.innerHTML=h}
+function renderRU(){const set=daySet('RU'),el=$('ruCard'),y=ymd(TODAY).y;
+  const rs=trips.filter(t=>code(t.c)==='RS'&&t.b==null).sort((a,b)=>b.a-a.a)[0];
+  let block=null;if(rs){const r=safeAll(rs.a,rs);if(!r.none)block=[rs.a,r.D]}
+  const o=ruOut(y,block),n=o.n,fact=o.fact,z=idx(y,12,31);
+  let h=`<h2><i class="dot" style="background:var(--ru)"></i>Россия ${y}</h2>
+  <div class="mut">Дней в РФ за год${n>fact?' (с планами)':''}</div><div class="big st-${n>=LIM?'ok':o.spare<0?'bad':'warn'}">${n} <span style="font-size:.5em;color:var(--mut)">/ ${LIM}</span></div>
+  <div class="meter"><i style="width:${Math.min(100,n/200*100)}%;background:var(--${n>=LIM?'ok':o.spare<0?'bad':'warn'})"></i><b style="left:${LIM/200*100}%"></b></div>`;
+  const inRU=trips.some(t=>code(t.c)==='RU'&&t.b==null&&t.a<=TODAY);
+  if(n>=LIM)h+=`<div class="mut">${fact>=LIM?'Резидент РФ за '+y+' — дни уже набраны.':'Будешь резидентом за '+y+', если планы сбудутся (факт сейчас: '+fact+').'}</div>`;
+  else if(o.spare<0)h+=`<div class="mut st-bad">За ${y} уже не набрать 183 дня — максимум ${o.max}. Нерезидент РФ.</div>`;
+  else if(inRU){const D=TODAY+o.need;h+=`<div class="mut">Нужно ещё ${dn(o.need)}: резидентом станешь, если пробудешь в РФ до ${fmt(D)} включительно. Запас: можно провести вне РФ ещё ${dn(o.spare)} до конца года.</div>`}
+  else h+=`<div class="mut">Нужно ещё ${dn(o.need)}. Вернуться в РФ не позже <b>${fmt(o.E)}</b>${o.E<z?' и дальше не уезжать':''}. Запас вне РФ: ${dn(o.spare)}.</div>`;
+  const o2=ruOut(y+1,block);
+  h+=`<div class="rows"><div><span>${y+1}: в РФ по плану ${o2.n}</span><span class="st-${o2.n>=LIM?'ok':o2.spare<0?'bad':'warn'}">${ruLine(o2,block)}</span></div>`;
+  let m12=0;for(const d of set)if(d>subYear(TODAY)&&d<=TODAY)m12++;
+  h+=`<div><span>За последние 12 месяцев</span><span>${m12}</span></div>`;
+  const yrs=[...new Set([...set].map(d=>ymd(d).y))].filter(v=>v<y).sort();
+  h+=yrs.map(v=>{let c=0;for(const d of set)if(ymd(d).y===v)c++;return`<div><span>${v}</span><span class="st-${c>=LIM?'ok':'warn'}">${c}${c>=LIM?' · резидент':' · нерезидент'}</span></div>`}).join('')+'</div>';
+  el.innerHTML=h}
+function renderGrid(){$('yLbl').textContent=year;const map=new Map();
+  for(const t of trips){const cc=code(t.c);for(let d=t.a,e=endOf(t);d<=e;d++){if(!map.has(d))map.set(d,[]);const l=map.get(d);if(!l.includes(cc))l.push(cc)}}
+  const M=['янв','фев','мар','апр','май','июн','июл','авг','сен','окт','ноя','дек'];let h='';const tot={};
+  for(let m=1;m<=12;m++){h+=`<div class="m">${M[m-1]}</div>`;const dim=new Date(Date.UTC(year,m,0)).getUTCDate();
+    for(let d=1;d<=31;d++){if(d>dim){h+='<div class="c x"></div>';continue}
+      const i=idx(year,m,d),l=map.get(i)||[];
+      l.forEach(c=>tot[c]=(tot[c]||0)+1);
+      const bg=l.length===0?'':l.length===1?`background:${COL[l[0]]}`:`background:linear-gradient(135deg,${COL[l[0]]} 50%,${COL[l[1]]} 50%)`;
+      h+=`<div class="c${i>TODAY&&l.length?' p':''}${i===TODAY?' t':''}" style="${bg}" title="${p2(d)}.${p2(m)}"></div>`}}
+  $('grid').innerHTML=h;
+  const names={};for(const t of trips){if(code(t.c)!=='OT')continue;const a=Math.max(t.a,idx(year,1,1)),b=Math.min(endOf(t),idx(year,12,31));if(b>=a)names[t.c]=(names[t.c]||0)+b-a+1}
+  $('totals').innerHTML=`<span>Сербия: <b>${tot.RS||0}</b></span><span>Россия: <b>${tot.RU||0}</b></span>`+Object.entries(names).map(([k,v])=>`<span>${esc(k)}: <b>${v}</b></span>`).join('')}
+function renderPlan(){const v=fromISO($('plA').value);const out=$('plOut');if(v==null){out.innerHTML='';return}
+  const r=safeAll(v,null);
+  if(r.none){out.innerHTML=`<div class="big st-bad" style="font-size:24px">Нельзя</div><div class="mut">С этим въездом окно ${fmtS(r.w.s)}–${fmtS(r.w.e)} сразу даёт ${dn(r.w.n)}.</div>`;return}
+  let rows='';for(let y=ymd(v).y;y<=ymd(r.D).y;y++){const o=ruOut(y,[v,r.D]);rows+=`<div><span>Россия ${y} после поездки</span><span class="st-${o.n>=LIM?'ok':o.spare<0?'bad':'warn'}">${ruLine(o,[v,r.D])}</span></div>`}
+  out.innerHTML=`<div class="mut">Уехать не позже</div><div class="big" style="font-size:28px">${fmt(r.D)}</div><div class="mut">Можно пробыть ${dn(r.D-v+1)} подряд.</div>
+   <div class="rows"><div><span>Лимит Сербии (183 дня)</span><span>до ${fmtS(r.rsD)}</span></div><div><span>Лимит резидентства РФ</span><span class="${r.ruD==null?'st-bad':''}">${r.ruD==null?'уже не успеть':r.ruD>r.rsD?'не ограничивает':'до '+fmtS(r.ruD)}</span></div>${rows}</div>`}
+/* ---------- «что если»: поездка, которой ещё нет ---------- */
+let wC='Сербия';
+/* факты не меняются; план — даты билетов. Если сейчас «по сей день», выезд — накануне вылета по билетам */
+function withTrip(nt){const out=[];
+  for(const t of trips){
+    if(t.b==null){if(t.a<nt.a)out.push({...t,b:nt.a-1});else if(nt.b!=null&&t.a>nt.b)out.push(t);continue}
+    if(t.b<nt.a||(nt.b!=null&&t.a>nt.b)){out.push(t);continue}
+    if(t.a<nt.a)out.push({...t,b:nt.a-1});
+    if(nt.b!=null&&t.b>nt.b)out.push({...t,a:nt.b+1})}
+  out.push(nt);return out}
+function snap(list,years){const keep=trips;trips=list;
+  try{const W=windows(daySet('RS'),true),o={rs:{},ru:{},last:null};
+    for(const y of years){let m=0;for(const w of W.list)if(ymd(w.s).y===y||ymd(w.e).y===y)m=Math.max(m,w.n);o.rs[y]=m;o.ru[y]=ruOut(y,null)}
+    const op=list.filter(t=>code(t.c)==='RS'&&t.b==null).sort((a,b)=>b.a-a.a)[0];
+    if(op){const r=safeAll(op.a,op);o.last=r.none?{none:true}:{D:r.D,bind:r.bind}}
+    return o}finally{trips=keep}}
+function ruCell(o){const c=o.n>=LIM?'ok':o.spare<0?'bad':'warn';
+  return`<span class="st-${c}">${o.n}</span><div class="mut" style="font-size:12px">${o.n>=LIM?'резидент':o.spare<0?'нерезидент':'запас '+o.spare}</div>`}
+function renderWhatIf(){const out=$('wOut');
+  const c=(wC==='Сербия'||wC==='Россия')?wC:$('wOther').value.trim();
+  const a=fromISO($('wA').value),open=$('wOpen').checked,b=open?null:fromISO($('wB').value);
+  $('wB').disabled=open;
+  if(!c||a==null||(!open&&b==null)){out.innerHTML='<div class="mut">Выберите страну и даты — покажу, что изменится.</div>';return}
+  if(b!=null&&b<a){out.innerHTML='<div class="err">Выезд раньше въезда</div>';return}
+  if(open&&code(c)!=='RS'){out.innerHTML='<div class="mut">Без даты выезда считаю только Сербию — для других стран укажите «по».</div>';return}
+  const cut=trips.filter(t=>t.b==null&&t.a<a).sort((x,y)=>y.a-x.a)[0];
+  const nt={id:-1,c:norm(c),a,b},after=withTrip(nt);
+  const y0=Math.min(ymd(TODAY).y,ymd(a).y),y1=Math.max(ymd(b!=null?b:a).y,ymd(TODAY).y)+1,years=[];
+  for(let y=y0;y<=y1;y++)years.push(y);
+  const A=snap(trips,years),B=snap(after,years);
+  const v=[],rows=[];
+  if(cut&&code(cut.c)!==code(nt.c))v.push(`<div>Сейчас: ${esc(cut.c)} с ${fmtS(cut.a)}, дата выезда не указана. С такими билетами выезд — ${fmtS(a-1)}.</div>`)
+  const rsSaid=new Map();
+  for(const y of years){const r0=A.rs[y],r1=B.rs[y];
+    if(r0||r1){rows.push(`<tr class="${r0!==r1?'chg':''}"><td>Сербия ${y}, худшее окно</td><td class="st-${level(r0)}">${r0}</td><td class="st-${level(r1)}">${r1}${r1>=LIM?' · резидент':''}</td></tr>`);
+      if(r1>=LIM&&r0<LIM){const k='b'+r1;if(rsSaid.has(k)){v[rsSaid.get(k)]=v[rsSaid.get(k)].replace(/Сербия (\d{4})(–\d{4})?:/,`Сербия $1–${y}:`)}
+        else{rsSaid.set(k,v.length);v.push(`<div class="st-bad">Сербия ${y}: окно станет ${r1} из 183 — по дням станете налоговым резидентом Сербии.</div>`)}}
+      else if(r1>r0&&r1>=160)v.push(`<div class="st-warn">Сербия ${y}: ${r1} из 183 — до порога ${dn(LIM-r1)}.</div>`)}}
+  for(const y of years){const o0=A.ru[y],o1=B.ru[y];if(!o0.n&&!o1.n&&y<ymd(TODAY).y)continue;
+    rows.push(`<tr class="${o0.n!==o1.n||o0.spare!==o1.spare?'chg':''}"><td>Россия ${y}, дней</td><td>${ruCell(o0)}</td><td>${ruCell(o1)}</td></tr>`);
+    if(o0.spare>=0&&o1.spare<0)v.push(`<div class="st-bad">Россия ${y}: больше не набрать 183 дня (максимум ${o1.max}) — потеряете налоговое резидентство РФ.</div>`);
+    else if(o1.n<LIM&&o1.spare>=0&&o1.E&&o1.spare<o0.spare)v.push(`<div class="st-warn">Россия ${y}: запас вне РФ ${o0.spare} → ${dn(o1.spare)}; вернуться в РФ не позже ${fmtS(o1.E)}.</div>`)}
+  if(A.last||B.last){const f=l=>!l?'—':l.none?'<span class="st-bad">уже 183+</span>':fmtS(l.D);
+    rows.push(`<tr class="${(A.last&&A.last.D)!==(B.last&&B.last.D)?'chg':''}"><td>Последний день в Сербии</td><td>${f(A.last)}</td><td>${f(B.last)}</td></tr>`);
+    if(B.last&&!B.last.none&&nt.b==null)v.push(`<div>Уехать из Сербии не позже <b>${fmt(B.last.D)}</b> — пробыть можно ${dn(B.last.D-a+1)}${B.last.bind==='RU'?' (раньше упирается в резидентство РФ)':''}.</div>`)}
+  if(!v.some(x=>x.includes('st-bad')))v.push('<div class="st-ok">Резидентство не меняется: всё в пределах.</div>');
+  out.innerHTML=`<div class="verdict">${v.join('')}</div>
+   <table class="cmp"><tr><th></th><th>Сейчас</th><th>С поездкой</th></tr>${rows.join('')}</table>
+   <div class="row" style="margin-top:10px"><button type="button" id="wAdd">Добавить в поездки</button></div>`;
+  $('wAdd').onclick=()=>{const prev=trips.slice();trips=after.map(t=>t.id===-1?{...t,id:nid++}:t);save();render();
+    toast('Поездка добавлена в план',prev)}}
+$('wChips').addEventListener('click',e=>{const bt=e.target.closest('button');if(!bt)return;wC=bt.dataset.c;
+  [...$('wChips').children].forEach(x=>x.setAttribute('aria-pressed',String(x===bt)));
+  $('wOtherL').style.display=wC?'none':'grid';if(!wC)$('wOther').focus();renderWhatIf()});
+['wA','wB','wOther'].forEach(id=>$(id).addEventListener('input',renderWhatIf));
+$('wOpen').addEventListener('change',renderWhatIf);
+
+function renderList(){const s=[...trips].sort((a,b)=>b.a-a.a);
+  $('list').innerHTML=s.length?s.map(t=>{const e=endOf(t),n=e>=t.a?e-t.a+1:0;
+    const to=t.b!=null?fmtS(t.b):(t.a<=TODAY?'сейчас':'?');
+    return`<button class="trip" data-id="${t.id}"><i class="dot" style="background:${COL[code(t.c)]}"></i><span class="w"><span class="n">${esc(t.c)}${t.a>TODAY?'<span class="tag">план</span>':t.b==null?'<span class="tag">там</span>':''}</span><span class="d">${fmtS(t.a)} — ${to}</span></span><span class="k">${t.b==null&&t.a>TODAY?'—':n}</span></button>`}).join('')
+   :'<div class="empty">Пока пусто. Добавьте поездку или вставьте список в «Импорт».</div>';
+  $('expTxt').value=[...trips].sort((a,b)=>a.a-b.a).map(t=>`${fmtS(t.a)} по ${t.b!=null?fmtS(t.b):'сей день'} - ${t.c}`).join('\n')}
+function render(){renderRS();renderRU();renderGrid();renderWhatIf();renderPlan();renderList()}
+
+/* ---------- форма ---------- */
+let fC='Сербия';
+function setChip(c){fC=c;const known=c==='Сербия'||c==='Россия';
+  [...$('fChips').children].forEach(b=>b.setAttribute('aria-pressed',String(known?b.dataset.c===c:b.dataset.c==='')));
+  $('fOtherL').style.display=known?'none':'grid';if(!known)$('fOther').value=c}
+function openForm(t){editId=t?t.id:null;$('fTitle').textContent=t?'Поездка':'Новая поездка';$('fErr').textContent='';
+  const last=[...trips].sort((a,b)=>endOf(b)-endOf(a))[0];
+  setChip(t?t.c:'Сербия');$('fA').value=toISO(t?t.a:(last&&last.b!=null?last.b:TODAY));
+  $('fB').value=t&&t.b!=null?toISO(t.b):'';$('fOpen').checked=!!(t&&t.b==null);$('fB').disabled=$('fOpen').checked;
+  $('fDel').style.display=t?'block':'none';$('shade').classList.add('on')}
+const closeForm=()=>$('shade').classList.remove('on');
+$('fChips').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;setChip(b.dataset.c);if(!b.dataset.c){$('fOther').value='';$('fOther').focus()}});
+$('fOpen').addEventListener('change',()=>{$('fB').disabled=$('fOpen').checked});
+$('form').addEventListener('submit',e=>{e.preventDefault();
+  const c=(fC==='Сербия'||fC==='Россия')?fC:$('fOther').value.trim();
+  const a=fromISO($('fA').value),open=$('fOpen').checked,b=open?null:fromISO($('fB').value);
+  const err=m=>{$('fErr').textContent=m};
+  if(!c)return err('Укажите страну');if(a==null)return err('Укажите дату въезда');
+  if(!open&&b==null)return err('Укажите дату выезда или отметьте «ещё там»');
+  if(b!=null&&b<a)return err('Выезд раньше въезда');if(b!=null&&b-a>3000)return err('Слишком длинный период');
+  const nc=norm(c);
+  if(editId!=null){const t=trips.find(x=>x.id===editId);Object.assign(t,{c:nc,a,b})}else trips.push({id:nid++,c:nc,a,b});
+  closeForm();save();render();try{tg&&tg.HapticFeedback&&tg.HapticFeedback.notificationOccurred('success')}catch(x){}});
+$('fCancel').addEventListener('click',closeForm);
+$('shade').addEventListener('click',e=>{if(e.target===$('shade'))closeForm()});
+$('fDel').addEventListener('click',()=>{const prev=trips.slice();trips=trips.filter(t=>t.id!==editId);closeForm();save();render();toast('Поездка удалена',prev)});
+$('addBtn').addEventListener('click',()=>openForm(null));
+$('list').addEventListener('click',e=>{const b=e.target.closest('.trip');if(b)openForm(trips.find(t=>t.id===+b.dataset.id))});
+let tmr;function toast(msg,prev){undo=prev;$('toastT').textContent=msg;$('toast').classList.add('on');clearTimeout(tmr);tmr=setTimeout(()=>{$('toast').classList.remove('on');undo=null},6000)}
+$('toastU').addEventListener('click',()=>{if(undo){trips=undo;undo=null;save();render()}$('toast').classList.remove('on')});
+$('yPrev').addEventListener('click',()=>{year--;renderGrid()});$('yNext').addEventListener('click',()=>{year++;renderGrid()});
+$('plA').addEventListener('input',renderPlan);
+
+/* ---------- импорт / экспорт ---------- */
+const STOP=new Set(['по','с','до','дней','дня','день','дн','дн.','сей','сейчас','н.в.','нв','включительно','вкл','вкл.']);
+function parse(text,defY,defC){const out=[],bad=[];
+  for(const raw of text.split(/\r?\n/)){const line=raw.trim();if(!line)continue;
+    const re=/(\d{1,2})\.(\d{1,2})(?:\.(\d{2,4}))?/g;const ds=[];let m;
+    while((m=re.exec(line))&&ds.length<2){let y=m[3]?+m[3]:null;if(y!=null&&y<100)y+=2000;ds.push({d:+m[1],mo:+m[2],y})}
+    const open=/сей день|сейчас|н\.\s?в\./i.test(line);
+    if(!ds.length||(ds.length<2&&!open)){bad.push(line);continue}
+    let y1=ds[0].y,y2=ds[1]?ds[1].y:null;if(y1==null)y1=y2!=null?y2:defY;if(ds[1]&&y2==null)y2=y1;
+    const a=idx(y1,ds[0].mo,ds[0].d);let b=ds[1]?idx(y2,ds[1].mo,ds[1].d):null;
+    if(b!=null&&b<a&&ds[1].y==null)b=idx(y2+1,ds[1].mo,ds[1].d);
+    const ok=(i,o)=>{const t=ymd(i);return t.d===o.d&&t.m===o.mo};
+    if(!ok(a,ds[0])||(b!=null&&(!ok(b,ds[1])||b<a))){bad.push(line);continue}
+    const words=line.replace(re,' ').split(/[\s\-–—=:,;()]+/).filter(w=>w&&!/^\d+$/.test(w)&&!STOP.has(w.toLowerCase()));
+    out.push({id:nid++,c:norm(words.join(' ')||defC),a,b:open&&b==null?null:b})}
+  return{out,bad}}
+function doImport(replace){const r=parse($('impTxt').value,+$('impY').value||ymd(TODAY).y,$('impC').value);
+  if(!r.out.length){$('impMsg').textContent='Не нашёл ни одной поездки'+(r.bad.length?': '+r.bad.slice(0,2).join(' | '):'');return}
+  const prev=trips.slice();trips=replace?r.out:trips.concat(r.out);save();render();
+  $('impMsg').textContent='Добавлено: '+r.out.length+(r.bad.length?'. Не распознано: '+r.bad.join(' | '):'');
+  if(!r.bad.length)$('impTxt').value='';toast(replace?'Список заменён':'Импортировано '+r.out.length,prev)}
+$('impAdd').addEventListener('click',()=>doImport(false));$('impRep').addEventListener('click',()=>doImport(true));
+$('impY').value=ymd(TODAY).y;
+$('expCopy').addEventListener('click',()=>{const t=$('expTxt');const fb=()=>{t.focus();t.select()};
+  try{navigator.clipboard.writeText(t.value).then(()=>{$('expCopy').textContent='Скопировано'},fb)}catch(e){fb()}});
+
+/* ---------- старт ---------- */
+$('plA').value=toISO(TODAY);
+/* Приглашение из бота: поездки в адресе после «#seed=» (base64url) — вносятся один раз, если у человека ещё пусто */
+function seedText(){try{const h=new URLSearchParams(String(location.hash).replace(/^#/,''));const v=h.get('seed');if(!v)return'';
+  const b=atob(v.replace(/-/g,'+').replace(/_/g,'/')+'==='.slice((v.length+3)%4));
+  return new TextDecoder().decode(Uint8Array.from(b,c=>c.charCodeAt(0)))}catch(e){return''}}
+function seedOnce(cb){const seed=seedText();if(!seed||trips.length){cb(false);return}
+  const apply=()=>{const r=parse(seed,ymd(TODAY).y,'Сербия');if(!r.out.length){cb(false);return}trips=r.out;
+    try{localStorage.setItem(LS+'.seeded','1')}catch(e){}if(cloudOK)tg.CloudStorage.setItem('seeded','1',()=>{});cb(true)};
+  let local=null;try{local=localStorage.getItem(LS+'.seeded')}catch(e){}
+  if(local){cb(false);return}
+  if(!cloudOK){apply();return}
+  tg.CloudStorage.getItem('seeded',(e,v)=>{if(!e&&v==='1')cb(false);else apply()})}
+load((s,migrate)=>{trips=unpack(s)||[];seedOnce(seeded=>{render();
+  setStore(cloudOK?'Данные в облаке Telegram — видны с любого вашего устройства':inTG?'Хранится на этом устройстве':'Предпросмотр в браузере · данные в этом браузере');
+  if(seeded){save();toast('Ваши поездки внесены: '+trips.length,[])}
+  else if(migrate&&trips.length)save()})});
+}
+</script>
+</body>
+</html>
