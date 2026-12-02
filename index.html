@@ -309,7 +309,7 @@ function snap(list,years){const keep=trips;trips=list;
     if(op){const r=safeAll(op.a,op);o.last=r.none?{none:true}:{D:r.D,bind:r.bind}}
     return o}finally{trips=keep}}
 function ruCell(o){const c=o.n>=LIM?'ok':o.spare<0?'bad':'warn';
-  return`<span class="st-${c}">${o.n}</span><div class="mut" style="font-size:12px">${o.n>=LIM?'резидент':o.spare<0?'нерезидент':'запас '+o.spare}</div>`}
+  return`<span class="st-${c}">${o.n}</span><div class="st-${c}" style="font-size:12px">${o.n>=LIM?'резидент':o.spare<0?'нерезидент':'запас '+o.spare}</div>`}
 function renderWhatIf(){const out=$('wOut');
   const c=(wC==='Сербия'||wC==='Россия')?wC:$('wOther').value.trim();
   const a=fromISO($('wA').value),open=$('wOpen').checked,b=open?null:fromISO($('wB').value);
@@ -322,22 +322,26 @@ function renderWhatIf(){const out=$('wOut');
   const y0=Math.min(ymd(TODAY).y,ymd(a).y),y1=Math.max(ymd(b!=null?b:a).y,ymd(TODAY).y)+1,years=[];
   for(let y=y0;y<=y1;y++)years.push(y);
   const A=snap(trips,years),B=snap(after,years);
-  const v=[],rows=[];
+  const v=[],rows=[],rsNew=[],ruLost=[];
   if(cut&&code(cut.c)!==code(nt.c))v.push(`<div>Сейчас: ${esc(cut.c)} с ${fmtS(cut.a)}, дата выезда не указана. С такими билетами выезд — ${fmtS(a-1)}.</div>`)
   const rsSaid=new Map();
   for(const y of years){const r0=A.rs[y],r1=B.rs[y];
     if(r0||r1){rows.push(`<tr class="${r0!==r1?'chg':''}"><td>Сербия ${y}, худшее окно</td><td class="st-${level(r0)}">${r0}</td><td class="st-${level(r1)}">${r1}${r1>=LIM?' · резидент':''}</td></tr>`);
+      if(r1>=LIM&&r0<LIM)rsNew.push(y);
       if(r1>=LIM&&r0<LIM){const k='b'+r1;if(rsSaid.has(k)){v[rsSaid.get(k)]=v[rsSaid.get(k)].replace(/Сербия (\d{4})(–\d{4})?:/,`Сербия $1–${y}:`)}
         else{rsSaid.set(k,v.length);v.push(`<div class="st-bad">Сербия ${y}: окно станет ${r1} из 183 — по дням станете налоговым резидентом Сербии.</div>`)}}
       else if(r1>r0&&r1>=160)v.push(`<div class="st-warn">Сербия ${y}: ${r1} из 183 — до порога ${dn(LIM-r1)}.</div>`)}}
   for(const y of years){const o0=A.ru[y],o1=B.ru[y];if(!o0.n&&!o1.n&&y<ymd(TODAY).y)continue;
     rows.push(`<tr class="${o0.n!==o1.n||o0.spare!==o1.spare?'chg':''}"><td>Россия ${y}, дней</td><td>${ruCell(o0)}</td><td>${ruCell(o1)}</td></tr>`);
+    if(o0.spare>=0&&o1.spare<0)ruLost.push(y);
     if(o0.spare>=0&&o1.spare<0)v.push(`<div class="st-bad">Россия ${y}: больше не набрать 183 дня (максимум ${o1.max}) — потеряете налоговое резидентство РФ.</div>`);
     else if(o1.n<LIM&&o1.spare>=0&&o1.E&&o1.spare<o0.spare)v.push(`<div class="st-warn">Россия ${y}: запас вне РФ ${o0.spare} → ${dn(o1.spare)}; вернуться в РФ не позже ${fmtS(o1.E)}.</div>`)}
   if(A.last||B.last){const f=l=>!l?'—':l.none?'<span class="st-bad">уже 183+</span>':fmtS(l.D);
     rows.push(`<tr class="${(A.last&&A.last.D)!==(B.last&&B.last.D)?'chg':''}"><td>Последний день в Сербии</td><td>${f(A.last)}</td><td>${f(B.last)}</td></tr>`);
     if(B.last&&!B.last.none&&nt.b==null)v.push(`<div>Уехать из Сербии не позже <b>${fmt(B.last.D)}</b> — пробыть можно ${dn(B.last.D-a+1)}${B.last.bind==='RU'?' (раньше упирается в резидентство РФ)':''}.</div>`)}
-  if(!v.some(x=>x.includes('st-bad')))v.push('<div class="st-ok">Резидентство не меняется: всё в пределах.</div>');
+  const yr=a=>a.length>1?a[0]+'–'+a[a.length-1]:String(a[0]);
+  if(rsNew.length||ruLost.length)v.unshift(`<div class="st-bad" style="font-weight:700">Итог: ${[rsNew.length?'станете резидентом Сербии ('+yr(rsNew)+')':'',ruLost.length?'потеряете резидентство РФ ('+yr(ruLost)+')':''].filter(Boolean).join(' и ')}.</div>`);
+  else v.push('<div class="st-ok">Резидентство не меняется: всё в пределах.</div>');
   out.innerHTML=`<div class="verdict">${v.join('')}</div>
    <table class="cmp"><tr><th></th><th>Сейчас</th><th>С поездкой</th></tr>${rows.join('')}</table>
    <div class="row" style="margin-top:10px"><button type="button" id="wAdd">Добавить в поездки</button></div>`;
